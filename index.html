@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>小学四年级数学练习</title>
+<title>喵喵数学 · 四年级数学练习</title>
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; background:linear-gradient(160deg,#fff7e6,#e8f4ff); color:#263238; min-height:100vh; }
@@ -42,18 +42,20 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>🧮 小学四年级数学练习</h1>
+  <h1>🐱 喵喵数学 · 四年级数学练习</h1>
   <p class="sub">选一个专题，开始挑战吧！每套 10 道题，答完看得分和解析。</p>
 
   <div class="card" id="menu">
     <div class="topics" id="topics"></div>
     <div class="row" style="justify-content:center">
       <button class="btn" id="startBtn">开始练习 ▶</button>
+      <button class="btn secondary" id="wrongBookBtn">📕 我的错题本</button>
     </div>
+    <p class="sub" id="historyLine" style="margin:14px 0 0"></p>
   </div>
 
   <div class="card hidden" id="quiz">
-    <div class="bar"><span id="topicName"></span><span id="counter"></span><span id="liveScore"></span></div>
+    <div class="bar"><span id="topicName"></span><span id="counter"></span><span id="liveScore"></span><span id="timer">⏱ 0:00</span></div>
     <div class="progress"><div id="prog"></div></div>
     <div class="q" id="question"></div>
     <div class="opts" id="options"></div>
@@ -65,6 +67,15 @@
       <button class="btn hidden" id="checkBtn">检查答案</button>
       <button class="btn hidden" id="nextBtn">下一题 →</button>
       <button class="btn secondary" id="quitBtn">返回菜单</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="wrongBook">
+    <h2 style="margin-top:0">📕 我的错题本</h2>
+    <div id="wrongBookList"></div>
+    <div class="row">
+      <button class="btn secondary" id="wrongBackBtn">返回菜单</button>
+      <button class="btn secondary" id="wrongClearBtn">清空错题本</button>
     </div>
   </div>
 
@@ -210,7 +221,7 @@ function readNumber(n){
   return out.replace(/零一十/g,'零十');
 }
 
-let topic='大数认识', questions=[], idx=0, score=0, wrongs=[];
+let topic='大数认识', questions=[], idx=0, score=0, wrongs=[], startTime=0, timerId=null;
 const $=id=>document.getElementById(id);
 const topicNames=Object.keys(generators);
 
@@ -223,7 +234,11 @@ topicNames.forEach(name=>{
 
 function start(){
   questions=Array.from({length:10},()=>generators[topic]());
-  idx=0; score=0; wrongs=[];
+  idx=0; score=0; wrongs=[]; startTime=Date.now();
+  clearInterval(timerId);
+  timerId=setInterval(()=>{ const s2=Math.floor((Date.now()-startTime)/1000);
+    $('timer').textContent='⏱ '+Math.floor(s2/60)+':'+String(s2%60).padStart(2,'0'); },500);
+  $('timer').textContent='⏱ 0:00';
   $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('quiz').classList.remove('hidden');
   show();
 }
@@ -266,21 +281,48 @@ function answer(val, btn){
   $('nextBtn').classList.remove('hidden'); $('nextBtn').focus();
 }
 function finish(){
+  clearInterval(timerId);
+  const secs=Math.floor((Date.now()-startTime)/1000);
+  try{
+    const book=JSON.parse(localStorage.getItem('miaomiaoMathWrong')||'[]');
+    wrongs.forEach(q=>{ if(!book.some(x=>x.q===q.q)) book.push({q:q.q,answer:q.answer,explain:q.explain,topic}); });
+    localStorage.setItem('miaomiaoMathWrong',JSON.stringify(book.slice(-100)));
+    const hist=JSON.parse(localStorage.getItem('miaomiaoMathHistory')||'[]');
+    hist.push({topic,score:score*10,secs,date:new Date().toISOString().slice(0,10)});
+    localStorage.setItem('miaomiaoMathHistory',JSON.stringify(hist.slice(-50)));
+  }catch(e){}
   $('quiz').classList.add('hidden'); $('result').classList.remove('hidden');
   const total=score*10;
   $('stars').textContent= total>=90?'⭐⭐⭐':total>=70?'⭐⭐':total>=50?'⭐':'💪';
-  $('scoreText').textContent=`你得了 ${total} 分，答对 ${score} / 10 题`;
+  $('scoreText').textContent=`你得了 ${total} 分，答对 ${score} / 10 题，用时 ${Math.floor(secs/60)} 分 ${secs%60} 秒`;
   $('scoreMsg').textContent= total>=90?'太棒了，你是数学小达人！':total>=70?'很不错，再细心一点就满分啦！':total>=50?'继续加油，看看下面的错题解析吧。':'别灰心，弄懂错题再来一套！';
   $('wrongBox').innerHTML= wrongs.length
     ? '<h3>📝 错题回顾</h3><ul class="wrong-list">'+wrongs.map(q=>`<li>${q.q}<br>正确答案：<b>${q.answer}</b>。${q.explain}</li>`).join('')+'</ul>'
     : '<p style="text-align:center">🎊 全部答对，没有错题！</p>';
 }
+function showHistory(){
+  try{ const hist=JSON.parse(localStorage.getItem('miaomiaoMathHistory')||'[]');
+    if(hist.length){ const best=Math.max(...hist.map(h=>h.score));
+      $('historyLine').textContent=`已练习 ${hist.length} 套 · 最高分 ${best} 分 · 最近一套 ${hist[hist.length-1].score} 分`; }
+  }catch(e){}
+}
+function showWrongBook(){
+  let book=[]; try{ book=JSON.parse(localStorage.getItem('miaomiaoMathWrong')||'[]'); }catch(e){}
+  $('wrongBookList').innerHTML= book.length
+    ? '<ul class="wrong-list">'+book.slice().reverse().map(q=>`<li>【${q.topic||''}】${q.q}<br>正确答案：<b>${q.answer}</b>。${q.explain}</li>`).join('')+'</ul>'
+    : '<p>错题本是空的，太棒了，继续保持！🎉</p>';
+  $('menu').classList.add('hidden'); $('wrongBook').classList.remove('hidden');
+}
+$('wrongBookBtn').onclick=showWrongBook;
+$('wrongBackBtn').onclick=()=>{ $('wrongBook').classList.add('hidden'); $('menu').classList.remove('hidden'); showHistory(); };
+$('wrongClearBtn').onclick=()=>{ try{localStorage.removeItem('miaomiaoMathWrong');}catch(e){} showWrongBook(); };
+showHistory();
 $('startBtn').onclick=start;
 $('againBtn').onclick=start;
 $('checkBtn').onclick=()=>answer($('fillInput').value);
 $('fillInput').addEventListener('keydown',e=>{ if(e.key==='Enter' && !$('fillInput').disabled) answer($('fillInput').value); });
 $('nextBtn').onclick=()=>{ idx++; idx<10?show():finish(); };
-$('quitBtn').onclick=$('backBtn').onclick=()=>{
+$('quitBtn').onclick=$('backBtn').onclick=()=>{ clearInterval(timerId); showHistory();
   $('quiz').classList.add('hidden'); $('result').classList.add('hidden'); $('menu').classList.remove('hidden');
 };
 </script>
