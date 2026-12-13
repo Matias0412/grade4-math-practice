@@ -171,10 +171,10 @@ const total=rnd(20,60)*rnd(12,30), per=pick([12,15,20,24,25,30]);
 const days=Math.ceil(total/per);
 return choice(`一共有 ${total} 本书，每天读 ${per} 本，至少需要几天读完？`, days+' 天',
 [(days-1)+' 天',(days+1)+' 天',(days+2)+' 天'],
-total%per===0? `${total}÷${per}=${days}，正好读完，需要 ${days} 天。` : `${total}÷${per}=${(total/per).toFixed(1)}，不够一天也要算一天，用“进一法”。`,
+total%per===0? `${total}÷${per}=${days}，正好读完，需要 ${days} 天。` : `${total}÷${per}=${Math.floor(total/per)}……${total%per}，剩下的书不够一天也要算一天，用“进一法”。`,
 '先用除法算需要几天；如果有剩余的书没读完，哪怕只剩一点，也要再多算一天，这叫“进一法”；正好除尽就不用多算。',
 [`第一步，列式：${total} ÷ ${per}。`,
-total%per===0? `第二步，正好除尽，${total} ÷ ${per} = ${days}。` : `第二步，算出约 ${(total/per).toFixed(1)} 天，有剩余就说明还没读完。`,
+total%per===0? `第二步，正好除尽，${total} ÷ ${per} = ${days}。` : `第二步，${total} ÷ ${per} = ${Math.floor(total/per)}……${total%per}，有剩余就说明还没读完。`,
 total%per===0? `第三步，正好读完，需要 ${days} 天。` : `第三步，用进一法，至少需要 ${days} 天。`]);
 },
 '小数加减法':()=>{
@@ -261,32 +261,28 @@ function readNumber(n){
   const big=['','万','亿'];
   let s=String(n), groups=[];
   while(s.length>0){ groups.unshift(s.slice(-4)); s=s.slice(0,-4); }
-  let out='', needZero=false;
+  let out='', skippedZeroGroup=false;
   groups.forEach((g,gi)=>{
     const bigIdx=groups.length-1-gi;
+    const val=parseInt(g,10);
+    if(val===0){ if(out) skippedZeroGroup=true; return; }
     let part='', zeroInGroup=false, started=false;
     for(let i=0;i<g.length;i++){
       const d=+g[i], pos=g.length-1-i;
       if(d===0){ if(started) zeroInGroup=true; }
       else{
         if(zeroInGroup){ part+='零'; zeroInGroup=false; }
-        part += (d===1&&pos===1&&!started&&gi===groups.length-1&&groups.length===1 ? '' : digits[d]) + small[pos];
+        // 一级里最高位是十位且为 1 时读“十”不读“一十”（如十万、零十万）；级内已有更高位时读“一十”（如一千零一十）
+        part += (d===1&&pos===1&&!started ? '' : digits[d]) + small[pos];
         started=true;
       }
     }
-    if(part){
-      if(needZero && out) out+='零';
-      out+=part+big[bigIdx];
-      needZero = /0$/.test(g) || g.length<4 && gi>0 ? false : false;
-      // if this group ends with zero or next group starts with zero handled by needZero flag below
-      needZero = g.endsWith('0');
-    }else{
-      if(out) needZero=true;
-    }
-    // leading zeros in next group
-    if(gi<groups.length-1 && groups[gi+1].startsWith('0') && part) needZero=true;
+    // 补零条件：中间整级为 0，或本级千位为 0（val<1000）；上一级末尾的 0 不读、不补零
+    if(out && (skippedZeroGroup || val<1000)) out+='零';
+    out+=part+big[bigIdx];
+    skippedZeroGroup=false;
   });
-  return out.replace(/零一十/g,'零十');
+  return out;
 }
 
 let topic='大数认识', questions=[], idx=0, score=0, wrongs=[], startTime=0, timerId=null;
@@ -337,6 +333,7 @@ function normalize(s){ return String(s).trim().replace(/,/g,'').replace(/\s+/g,'
 function sameAnswer(val, ans){ const a=normalize(val), b=normalize(ans); if(a===b) return true; const num=/^-?\d+(\.\d+)?$/; return num.test(a)&&num.test(b)&&parseFloat(a)===parseFloat(b); }
 function answer(val, btn){
   const q=questions[idx];
+  if(!q.options && String(val).trim()===''){ $('feedback').textContent='✏️ 先写下答案，再点检查哦。'; $('feedback').className='feedback'; return; }
   const ok=sameAnswer(val,q.answer);
   if(q.options){
     document.querySelectorAll('.opt').forEach(b=>{
