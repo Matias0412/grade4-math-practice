@@ -37,13 +37,16 @@
   .score { text-align:center; font-size:24px; line-height:1.7; }
   .stars { font-size:42px; letter-spacing:6px; }
   ul.wrong-list { line-height:1.9; font-size:17px; }
-  footer { text-align:center; color:#90a4ae; font-size:14px; }
+ .hintbox { background:#fff8e1; border:2px dashed #ffb300; border-radius:14px; padding:14px 18px; margin-top:14px; font-size:17px; line-height:1.8;}
+.hintbox b { color:#e65100;}
+.steps { text-align:left; font-size:17px; line-height:1.9; background:#f1f8e9; border-radius:12px; padding:10px 16px; margin-top:8px;}
+footer { text-align:center; color:#90a4ae; font-size:14px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>🐱 喵喵数学 · 四年级数学练习</h1>
-  <p class="sub">选一个专题，开始挑战吧！每套 10 道题，答完看得分和解析。</p>
+  <p class="sub">选一个专题，开始挑战吧！每套 10 道题，不会做可以先看解题思路，答完有详细步骤。</p>
 
   <div class="card" id="menu">
     <div class="topics" id="topics"></div>
@@ -62,11 +65,13 @@
     <div id="fillBox" class="hidden">
       <input type="text" id="fillInput" inputmode="decimal" placeholder="在这里输入答案" autocomplete="off">
     </div>
-    <div class="feedback" id="feedback"></div>
+    <div class="hintbox hidden" id="hintBox"></div>
+<div class="feedback" id="feedback"></div>
     <div class="row">
       <button class="btn hidden" id="checkBtn">检查答案</button>
       <button class="btn hidden" id="nextBtn">下一题 →</button>
-      <button class="btn secondary" id="quitBtn">返回菜单</button>
+      <button class="btn secondary" id="hintBtn">💡 看解题思路</button>
+<button class="btn secondary" id="quitBtn">返回菜单</button>
     </div>
   </div>
 
@@ -102,88 +107,150 @@ const shuffle=a=>a.sort(()=>Math.random()-.5);
 const fmt=n=>n.toLocaleString('zh-CN');
 
 // 每道题: {q:题干, options:[...] 或 null(填空), answer:正确答案(字符串), explain:解析}
-function choice(q, ans, wrongs, explain){
-  const opts=shuffle([String(ans),...wrongs.map(String)].filter((v,i,a)=>a.indexOf(v)===i));
-  return {q, options:opts, answer:String(ans), explain};
+function choice(q, ans, wrongs, explain, hint, steps){
+const opts=shuffle([String(ans),...wrongs.map(String)].filter((v,i,a)=>a.indexOf(v)===i));
+return {q, options:opts, answer:String(ans), explain, hint:hint||explain, steps:steps||[explain]};
 }
-function fill(q, ans, explain){ return {q, options:null, answer:String(ans), explain}; }
+function fill(q, ans, explain, hint, steps){ return {q, options:null, answer:String(ans), explain, hint:hint||explain, steps:steps||[explain]}; }
 
 const generators={
-  '大数认识':()=>{
-    const type=rnd(1,3);
-    if(type===1){ const n=rnd(10000000,999999999);
-      return choice(`数字 ${fmt(n)} 读作什么？`, readNumber(n),
-        [readNumber(n+100000), readNumber(Math.max(10000000,n-1000000)), readNumber(n*10>999999999?n-5000000:n+5000000)],
-        '读大数先分级：从右往左每四位一级，依次是个级、万级、亿级。'); }
-    if(type===2){ const w=rnd(2,98), rest=rnd(1000,9999), n=w*10000+rest;
-      return fill(`一个数由 ${w} 个万和 ${rest} 个一组成，这个数写作多少？（只写数字）`, n,
-        `${w} 个万是 ${fmt(w*10000)}，再加上 ${rest}，合起来是 ${fmt(n)}。`); }
-    const a=rnd(1000000,99999999), b=a+pick([-1,1])*rnd(1000,900000);
-    return choice(`比较大小：${fmt(a)} ○ ${fmt(b)}，○ 里应填？`, a>b?'>':a<b?'<':'=',
-      ['>','<','='].filter(s=>s!==(a>b?'>':a<b?'<':'=')),
-      '位数多的数大；位数相同，从最高位开始一位一位比。');
-  },
-  '三位数乘两位数':()=>{
-    const a=rnd(121,489), b=rnd(12,89);
-    if(Math.random()<.5) return fill(`计算：${a} × ${b} = ?`, a*b,
-      `先算 ${a}×${b%10}=${a*(b%10)}，再算 ${a}×${Math.floor(b/10)*10}=${a*Math.floor(b/10)*10}，相加得 ${fmt(a*b)}。`);
-    const price=rnd(35,180), num=rnd(12,45);
-    return choice(`每套书 ${price} 元，买 ${num} 套一共多少元？`, fmt(price*num)+' 元',
-      [fmt(price*num+price)+' 元', fmt(price*(num-1))+' 元', fmt(price*num+100)+' 元'],
-      `总价 = 单价 × 数量，${price}×${num}=${fmt(price*num)} 元。`);
-  },
-  '除数是两位数的除法':()=>{
-    const d=rnd(12,48), q=rnd(12,60), r=rnd(0,d-1), n=d*q+r;
-    if(Math.random()<.5) return fill(`计算：${n} ÷ ${d} = ?（有余数时写成“商……余数”，如 12……3）`,
-      r===0? q : `${q}……${r}`, `想 ${d}×${q}=${d*q}，${n}-${d*q}=${r}，余数要比除数小。`);
-    const total=rnd(20,60)*rnd(12,30), per=pick([12,15,20,24,25,30]);
-    const days=Math.ceil(total/per);
-    return choice(`一共有 ${total} 本书，每天读 ${per} 本，至少需要几天读完？`, days+' 天',
-      [(days-1)+' 天',(days+1)+' 天',(days+2)+' 天'],
-      `${total}÷${per}=${(total/per).toFixed(1)}，不够一天也要算一天，用“进一法”。`);
-  },
-  '小数加减法':()=>{
-    const a=(rnd(105,989)/100), b=(rnd(105,989)/100), plus=Math.random()<.5;
-    const ans=plus? a+b : Math.max(a,b)-Math.min(a,b);
-    const x=plus?a:Math.max(a,b), y=plus?b:Math.min(a,b);
-    return fill(`计算：${x.toFixed(2)} ${plus?'+':'−'} ${y.toFixed(2)} = ?`, ans.toFixed(2),
-      '小数加减要把小数点对齐，也就是相同数位对齐，再按整数加减法计算。');
-  },
-  '运算律':()=>{
-    const type=rnd(1,3);
-    if(type===1){ const a=rnd(23,89), b=100-a, c=rnd(120,480);
-      return choice(`计算 ${c} + ${a} + ${b}，最简便的方法是？`,
-        `先算 ${a}+${b}=100`, [`先算 ${c}+${a}`, '从左往右硬算', `先算 ${c}+${b}`],
-        '运用加法结合律，先把能凑成整百的数加起来。'); }
-    if(type===2){ const a=rnd(12,48);
-      return fill(`用简便方法计算：${a} × 25 × 4 = ?`, a*100,
-        `25×4=100，所以 ${a}×25×4=${a}×100=${a*100}。`); }
-    const a=rnd(15,60);
-    return choice(`下面哪个算式运用了乘法分配律？`,
-      `(${a}+4)×25 = ${a}×25+4×25`,
-      [`${a}×25×4 = ${a}×(25×4)`, `${a}+25 = 25+${a}`, `(${a}×4)×25 = ${a}×(4×25)`],
-      '乘法分配律：(a+b)×c = a×c + b×c。');
-  },
-  '三角形与图形':()=>{
-    const type=rnd(1,3);
-    if(type===1){ const a=rnd(35,85), b=rnd(30,160-a);
-      return fill(`一个三角形两个内角分别是 ${a}° 和 ${b}°，第三个内角是多少度？（只写数字）`, 180-a-b,
-        `三角形内角和是 180°，第三个角 = 180−${a}−${b} = ${180-a-b}°。`); }
-    if(type===2){ const a=rnd(3,15), b=rnd(3,15), c=a+b+rnd(1,6);
-      return choice(`用三根小棒拼三角形，哪一组不能拼成？`,
-        `${a}cm、${b}cm、${c}cm`,
-        [`${a+3}cm、${b+3}cm、${a+b}cm`, '5cm、5cm、5cm', '6cm、8cm、10cm'],
-        '三角形任意两边之和必须大于第三边。'); }
-    return choice('平行四边形和梯形共同的特点是？','都有一组对边平行',
-      ['两组对边都平行','四个角都是直角','四条边都相等'],
-      '平行四边形两组对边平行，梯形只有一组对边平行，所以共同点是至少一组对边平行。');
-  },
-  '平均数与统计':()=>{
-    const n=pick([4,5]), arr=Array.from({length:n},()=>rnd(70,100));
-    const avg=Math.round(arr.reduce((s,v)=>s+v,0)/n*10)/10;
-    return fill(`小明 ${n} 次数学成绩分别是 ${arr.join('、')} 分，平均分是多少？`, avg,
-      `平均数 = 总数 ÷ 个数，(${arr.join('+')})÷${n} = ${avg}。`);
-  }
+'大数认识':()=>{
+const type=rnd(1,3);
+if(type===1){ const n=rnd(10000000,999999999);
+return choice(`数字 ${fmt(n)} 读作什么？`, readNumber(n),
+[readNumber(n+100000), readNumber(Math.max(10000000,n-1000000)), readNumber(n*10>999999999?n-5000000:n+5000000)],
+'读大数先分级：从右往左每四位一级，依次是个级、万级、亿级。',
+'先分级：从右往左每四位画一条分级线，分成个级、万级、亿级，再一级一级往下读，每级末尾的 0 不读，中间连续的 0 只读一个零。',
+[`第一步，分级：${fmt(n)} 从右往左每四位一级。`,
+'第二步，从最高级开始，一级一级读，读完万级加“万”，读完亿级加“亿”。',
+`第三步，读出来就是：${readNumber(n)}。`]);}
+if(type===2){ const w=rnd(2,98), rest=rnd(1000,9999), n=w*10000+rest;
+return fill(`一个数由 ${w} 个万和 ${rest} 个一组成，这个数写作多少？（只写数字）`, n,
+`${w} 个万是 ${fmt(w*10000)}，再加上 ${rest}，合起来是 ${fmt(n)}。`,
+'想一想：几个万就是几万，先写万级，再写个级；个级不够四位要在前面补 0。',
+[`第一步，${w} 个万写作 ${w}0000。`,
+`第二步，个级是 ${rest}，正好四位，写在万级后面。`,
+`第三步，合起来是 ${fmt(n)}。`]);}
+const a=rnd(1000000,99999999), b=a+pick([-1,1])*rnd(1000,900000);
+return choice(`比较大小：${fmt(a)} ○ ${fmt(b)}，○ 里应填？`, a>b?'>':a<b?'<':'=',
+['>','<','='].filter(x=>x!==(a>b?'>':a<b?'<':'=')),
+'位数多的数大；位数相同，从最高位开始一位一位比。',
+'先数位数：位数多的数大。如果位数一样，就从最高位开始，一位一位往下比，哪一位大，哪个数就大。',
+[`第一步，数位数：${fmt(a)} 是 ${String(a).length} 位数，${fmt(b)} 是 ${String(b).length} 位数。`,
+String(a).length!==String(b).length? '第二步，位数不同，位数多的数大。': '第二步，位数相同，从最高位开始逐位比较。',
+`第三步，所以 ${fmt(a)} ${a>b?'>':a<b?'<':'='} ${fmt(b)}。`]);
+},
+'三位数乘两位数':()=>{
+const a=rnd(121,489), b=rnd(12,89);
+if(Math.random()<.5) return fill(`计算：${a} × ${b} =?`, a*b,
+`先算 ${a}×${b%10}=${a*(b%10)}，再算 ${a}×${Math.floor(b/10)*10}=${a*Math.floor(b/10)*10}，相加得 ${fmt(a*b)}。`,
+`把 ${b} 拆成 ${Math.floor(b/10)*10} 和 ${b%10}，分别乘 ${a}，最后把两个结果加起来。注意用十位上的数乘时，结果末尾要添一个 0。`,
+[`第一步，拆数：${b} = ${Math.floor(b/10)*10} + ${b%10}。`,
+`第二步，${a} × ${b%10} = ${fmt(a*(b%10))}。`,
+`第三步，${a} × ${Math.floor(b/10)*10} = ${fmt(a*Math.floor(b/10)*10)}。`,
+`第四步，相加：${fmt(a*(b%10))} + ${fmt(a*Math.floor(b/10)*10)} = ${fmt(a*b)}。`]);
+const price=rnd(35,180), num=rnd(12,45);
+return choice(`每套书 ${price} 元，买 ${num} 套一共多少元？`, fmt(price*num)+' 元',
+[fmt(price*num+price)+' 元', fmt(price*(num-1))+' 元', fmt(price*num+100)+' 元'],
+`总价 = 单价 × 数量，${price}×${num}=${fmt(price*num)} 元。`,
+'先想数量关系：总价 = 单价 × 数量。知道每套多少钱、买几套，用乘法。',
+[`第一步，找数量关系：总价 = 单价 × 数量。`,
+`第二步，列式：${price} × ${num}。`,
+`第三步，计算得 ${fmt(price*num)} 元。`]);
+},
+'除数是两位数的除法':()=>{
+const d=rnd(12,48), q=rnd(12,60), r=rnd(0,d-1), n=d*q+r;
+if(Math.random()<.5) return fill(`计算：${n} ÷ ${d} =?（有余数时写成“商……余数”，如 12……3）`,
+r===0? q: `${q}……${r}`, `想 ${d}×${q}=${d*q}，${n}-${d*q}=${r}，余数要比除数小。`,
+`试商：把除数 ${d} 看成接近的整十数，想几乘 ${d} 最接近 ${n} 又不超过它。算完记得检查余数，余数必须比除数小。`,
+[`第一步，试商：想 ${d} × 几 ≈ ${n}，试出商是 ${q}。`,
+`第二步，${d} × ${q} = ${d*q}。`,
+`第三步，${n} − ${d*q} = ${r}，余数 ${r} 比除数 ${d} 小，正确。`,
+r===0? `第四步，正好除尽，${n} ÷ ${d} = ${q}。`: `第四步，所以 ${n} ÷ ${d} = ${q}……${r}。`]);
+const total=rnd(20,60)*rnd(12,30), per=pick([12,15,20,24,25,30]);
+const days=Math.ceil(total/per);
+return choice(`一共有 ${total} 本书，每天读 ${per} 本，至少需要几天读完？`, days+' 天',
+[(days-1)+' 天',(days+1)+' 天',(days+2)+' 天'],
+`${total}÷${per}=${(total/per).toFixed(1)}，不够一天也要算一天，用“进一法”。`,
+'先用除法算需要几天；如果有剩余的书没读完，哪怕只剩一点，也要再多算一天，这叫“进一法”。',
+[`第一步，列式：${total} ÷ ${per}。`,
+`第二步，算出约 ${(total/per).toFixed(1)} 天，有剩余就说明还没读完。`,
+`第三步，用进一法，至少需要 ${days} 天。`]);
+},
+'小数加减法':()=>{
+const a=(rnd(105,989)/100), b=(rnd(105,989)/100), plus=Math.random()<.5;
+const ans=plus? a+b: Math.max(a,b)-Math.min(a,b);
+const x=plus?a:Math.max(a,b), y=plus?b:Math.min(a,b);
+return fill(`计算：${x.toFixed(2)} ${plus?'+':'−'} ${y.toFixed(2)} =?`, ans.toFixed(2),
+'小数加减要把小数点对齐，也就是相同数位对齐，再按整数加减法计算。',
+'列竖式时先把小数点对齐，相同数位就对齐了；然后从最低位算起，满十进一、不够减借一，最后点上小数点。',
+[`第一步，对齐小数点：${x.toFixed(2)} 和 ${y.toFixed(2)} 的个位、十分位、百分位分别对齐。`,
+`第二步，从百分位开始 ${plus?'相加，满十向前进一':'相减，不够减向前一位借一'}。`,
+`第三步，结果点上小数点：${x.toFixed(2)} ${plus?'+':'−'} ${y.toFixed(2)} = ${ans.toFixed(2)}。`]);
+},
+'运算律':()=>{
+const type=rnd(1,3);
+if(type===1){ const a=rnd(23,89), b=100-a, c=rnd(120,480);
+return choice(`计算 ${c} + ${a} + ${b}，最简便的方法是？`,
+`先算 ${a}+${b}=100`, [`先算 ${c}+${a}`, '从左往右硬算', `先算 ${c}+${b}`],
+'运用加法结合律，先把能凑成整百的数加起来。',
+'看三个数里哪两个能凑成整十、整百。能凑整的先加，算起来最快，这用的是加法结合律。',
+[`第一步，观察：${a} 和 ${b} 能凑成 100。`,
+`第二步，先算 ${a} + ${b} = 100。`,
+`第三步，再算 ${c} + 100 = ${c+100}。`]);}
+if(type===2){ const a=rnd(12,48);
+return fill(`用简便方法计算：${a} × 25 × 4 =?`, a*100,
+`25×4=100，所以 ${a}×25×4=${a}×100=${a*100}。`,
+'找好朋友数：25 和 4 相乘得 100。先把它们乘起来，再乘剩下的数，这用的是乘法结合律。',
+[`第一步，找好朋友：25 × 4 = 100。`,
+`第二步，${a} × 25 × 4 = ${a} × (25 × 4) = ${a} × 100。`,
+`第三步，结果是 ${a*100}。`]);}
+const a=rnd(15,60);
+return choice(`下面哪个算式运用了乘法分配律？`,
+`(${a}+4)×25 = ${a}×25+4×25`,
+[`${a}×25×4 = ${a}×(25×4)`, `${a}+25 = 25+${a}`, `(${a}×4)×25 = ${a}×(4×25)`],
+'乘法分配律：(a+b)×c = a×c + b×c。',
+'回忆乘法分配律的样子：括号里的两个数分别和括号外的数相乘，再把结果相加。逐个选项对照这个样子。',
+['第一步，写出分配律：(a+b)×c = a×c + b×c。',
+`第二步，逐个看选项，只有 (${a}+4)×25 = ${a}×25+4×25 是括号里两个数分别乘 25 再相加。`,
+'第三步，其他选项用的是结合律或交换律。']);
+},
+'三角形与图形':()=>{
+const type=rnd(1,3);
+if(type===1){ const a=rnd(35,85), b=rnd(30,160-a);
+return fill(`一个三角形两个内角分别是 ${a}° 和 ${b}°，第三个内角是多少度？（只写数字）`, 180-a-b,
+`三角形内角和是 180°，第三个角 = 180−${a}−${b} = ${180-a-b}°。`,
+'记住一个关键知识：三角形三个内角加起来是 180°。知道其中两个，用 180° 减去它们就是第三个。',
+['第一步，三角形内角和是 180°。',
+`第二步，第三个角 = 180° − ${a}° − ${b}°。`,
+`第三步，算出是 ${180-a-b}°。`]);}
+if(type===2){ const a=rnd(3,15), b=rnd(3,15), c=a+b+rnd(1,6);
+return choice(`用三根小棒拼三角形，哪一组不能拼成？`,
+`${a}cm、${b}cm、${c}cm`,
+[`${a+3}cm、${b+3}cm、${a+b}cm`, '5cm、5cm、5cm', '6cm、8cm、10cm'],
+'三角形任意两边之和必须大于第三边。',
+'判断能不能拼成三角形，只看最短的两根：把最短的两根加起来，如果比最长的那根还短或相等，就拼不成。',
+[`第一步，规则：任意两边之和大于第三边，才能拼成三角形。`,
+`第二步，${a} + ${b} = ${a+b}，比 ${c} 小，最短两根接起来都够不到最长那根的两端。`,
+`第三步，所以 ${a}cm、${b}cm、${c}cm 这一组拼不成。`]);}
+return choice('平行四边形和梯形共同的特点是？','都有一组对边平行',
+['两组对边都平行','四个角都是直角','四条边都相等'],
+'平行四边形两组对边平行，梯形只有一组对边平行，所以共同点是至少一组对边平行。',
+'分别想两个图形的特点，再找重叠的部分：平行四边形两组对边平行，梯形只有一组对边平行。',
+['第一步，平行四边形：两组对边分别平行。',
+'第二步，梯形：只有一组对边平行。',
+'第三步，共同点是都有一组对边平行。']);
+},
+'平均数与统计':()=>{
+const n=pick([4,5]), arr=Array.from({length:n},()=>rnd(70,100));
+const avg=Math.round(arr.reduce((x,v)=>x+v,0)/n*10)/10;
+return fill(`小明 ${n} 次数学成绩分别是 ${arr.join('、')} 分，平均分是多少？`, avg,
+`平均数 = 总数 ÷ 个数，(${arr.join('+')})÷${n} = ${avg}。`,
+'平均数就是把总数平均分：先把所有分数加起来得到总数，再除以次数。',
+[`第一步，求总数：${arr.join(' + ')} = ${arr.reduce((x,v)=>x+v,0)}。`,
+`第二步，平均数 = 总数 ÷ 个数 = ${arr.reduce((x,v)=>x+v,0)} ÷ ${n}。`,
+`第三步，平均分是 ${avg} 分。`]);
+}
 };
 
 function readNumber(n){
@@ -250,6 +317,8 @@ function show(){
   $('prog').style.width=(idx*10)+'%';
   $('question').textContent=q.q;
   $('feedback').textContent=''; $('feedback').className='feedback';
+$('hintBox').classList.add('hidden'); $('hintBox').innerHTML='';
+$('hintBtn').classList.remove('hidden'); $('hintBtn').textContent='💡 看解题思路';
   $('nextBtn').classList.add('hidden');
   const box=$('options'); box.innerHTML='';
   if(q.options){
@@ -274,8 +343,10 @@ function answer(val, btn){
       else if(b===btn) b.classList.add('wrong');
     });
   }else{ $('fillInput').disabled=true; $('checkBtn').classList.add('hidden'); }
-  if(ok){ score++; $('feedback').textContent='🎉 答对啦！'+q.explain; $('feedback').className='feedback ok'; }
-  else{ wrongs.push(q); $('feedback').textContent=`💡 正确答案是 ${q.answer}。${q.explain}`; $('feedback').className='feedback no'; }
+  const stepsHtml='<div class="steps"><b>🧭 解题步骤</b><br>'+q.steps.join('<br>')+'</div>';
+  if(ok){ score++; $('feedback').innerHTML='🎉 答对啦！'+stepsHtml; $('feedback').className='feedback ok'; }
+  else{ wrongs.push(q); $('feedback').innerHTML=`💡 正确答案是 ${q.answer}。`+stepsHtml; $('feedback').className='feedback no'; }
+  $('hintBtn').classList.add('hidden'); $('hintBox').classList.add('hidden');
   $('liveScore').textContent=`得分 ${score*10}`;
   $('nextBtn').textContent= idx===9 ? '看成绩 🏁' : '下一题 →';
   $('nextBtn').classList.remove('hidden'); $('nextBtn').focus();
@@ -285,7 +356,7 @@ function finish(){
   const secs=Math.floor((Date.now()-startTime)/1000);
   try{
     const book=JSON.parse(localStorage.getItem('miaomiaoMathWrong')||'[]');
-    wrongs.forEach(q=>{ if(!book.some(x=>x.q===q.q)) book.push({q:q.q,answer:q.answer,explain:q.explain,topic}); });
+    wrongs.forEach(q=>{ if(!book.some(x=>x.q===q.q)) book.push({q:q.q,answer:q.answer,explain:q.explain,steps:q.steps,topic}); });
     localStorage.setItem('miaomiaoMathWrong',JSON.stringify(book.slice(-100)));
     const hist=JSON.parse(localStorage.getItem('miaomiaoMathHistory')||'[]');
     hist.push({topic,score:score*10,secs,date:new Date().toISOString().slice(0,10)});
@@ -297,7 +368,7 @@ function finish(){
   $('scoreText').textContent=`你得了 ${total} 分，答对 ${score} / 10 题，用时 ${Math.floor(secs/60)} 分 ${secs%60} 秒`;
   $('scoreMsg').textContent= total>=90?'太棒了，你是数学小达人！':total>=70?'很不错，再细心一点就满分啦！':total>=50?'继续加油，看看下面的错题解析吧。':'别灰心，弄懂错题再来一套！';
   $('wrongBox').innerHTML= wrongs.length
-    ? '<h3>📝 错题回顾</h3><ul class="wrong-list">'+wrongs.map(q=>`<li>${q.q}<br>正确答案：<b>${q.answer}</b>。${q.explain}</li>`).join('')+'</ul>'
+    ? '<h3>📝 错题回顾</h3><ul class="wrong-list">'+wrongs.map(q=>`<li>${q.q}<br>正确答案：<b>${q.answer}</b>。${q.explain}${q.steps?'<div class="steps">'+q.steps.join('<br>')+'</div>':''}</li>`).join('')+'</ul>'
     : '<p style="text-align:center">🎊 全部答对，没有错题！</p>';
 }
 function showHistory(){
@@ -309,7 +380,7 @@ function showHistory(){
 function showWrongBook(){
   let book=[]; try{ book=JSON.parse(localStorage.getItem('miaomiaoMathWrong')||'[]'); }catch(e){}
   $('wrongBookList').innerHTML= book.length
-    ? '<ul class="wrong-list">'+book.slice().reverse().map(q=>`<li>【${q.topic||''}】${q.q}<br>正确答案：<b>${q.answer}</b>。${q.explain}</li>`).join('')+'</ul>'
+    ? '<ul class="wrong-list">'+book.slice().reverse().map(q=>`<li>【${q.topic||''}】${q.q}<br>正确答案：<b>${q.answer}</b>。${q.explain}${q.steps?'<div class="steps">'+q.steps.join('<br>')+'</div>':''}</li>`).join('')+'</ul>'
     : '<p>错题本是空的，太棒了，继续保持！🎉</p>';
   $('menu').classList.add('hidden'); $('wrongBook').classList.remove('hidden');
 }
@@ -317,6 +388,13 @@ $('wrongBookBtn').onclick=showWrongBook;
 $('wrongBackBtn').onclick=()=>{ $('wrongBook').classList.add('hidden'); $('menu').classList.remove('hidden'); showHistory(); };
 $('wrongClearBtn').onclick=()=>{ try{localStorage.removeItem('miaomiaoMathWrong');}catch(e){} showWrongBook(); };
 showHistory();
+$('hintBtn').onclick=()=>{
+const box=$('hintBox');
+if(box.classList.contains('hidden')){
+box.innerHTML='<b>💡 解题思路</b><br>'+questions[idx].hint;
+box.classList.remove('hidden'); $('hintBtn').textContent='🙈 收起思路';
+}else{ box.classList.add('hidden'); $('hintBtn').textContent='💡 看解题思路';}
+};
 $('startBtn').onclick=start;
 $('againBtn').onclick=start;
 $('checkBtn').onclick=()=>answer($('fillInput').value);
